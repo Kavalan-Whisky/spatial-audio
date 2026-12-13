@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>3D 環繞音效 · Spatial Audio</title>
+<meta name="description" content="用 WebAudio PannerNode HRTF 拖曳聲源、調整高度，玩聽音定位遊戲，體驗 3D 環繞音效。">
+<style>
+:root{--bg:#070b16;--panel:#10182b;--panel2:#16213c;--line:#263457;--text:#eef3ff;--muted:#9fb0d0;--accent:#38e1c6;--accent2:#ffb454;--danger:#ff6b81;--ok:#57e389;--radius:18px}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","Noto Sans TC","PingFang TC",sans-serif;background:radial-gradient(900px 500px at 80% -10%,#173a5e 0,transparent 60%),radial-gradient(700px 420px at 0 10%,#2a1a4d 0,transparent 55%),var(--bg);color:var(--text);line-height:1.55}
+a{color:var(--accent)}button,input,select{font:inherit}
+.wrap{max-width:1080px;margin:0 auto;padding:18px 14px 40px}
+header{text-align:center;padding:22px 6px 8px}
+.badge{display:inline-block;padding:3px 12px;border:1px solid var(--line);border-radius:999px;color:var(--accent);font-size:.82rem;letter-spacing:.12em}
+h1{margin:.35em 0 .15em;font-size:clamp(1.9rem,6vw,3rem);line-height:1.15}
+h1 .grad{background:linear-gradient(90deg,var(--accent),#7aa8ff,var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--muted);max-width:640px;margin:0 auto}
+.headphone{margin:14px auto 0;max-width:640px;background:#2a2110;border:1px solid #6b5316;color:#ffd98a;border-radius:12px;padding:10px 14px;font-size:.95rem}
+.tabs{display:flex;gap:8px;justify-content:center;margin:20px 0 14px;flex-wrap:wrap}
+.tab{background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:10px 22px;cursor:pointer;font-weight:700}
+.tab[aria-selected="true"]{background:linear-gradient(90deg,#0e5f54,#14507a);color:#fff;border-color:var(--accent)}
+.grid{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:860px){.grid{grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr)}}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:0 14px 34px rgba(0,0,0,.35)}
+.card h2{margin:0 0 6px;font-size:1.12rem}.card p{color:var(--muted);margin:.3em 0}
+.radar-wrap{position:relative;max-width:560px;margin:6px auto}
+canvas#radar{width:100%;aspect-ratio:1;display:block;border-radius:50%;touch-action:none;cursor:crosshair;background:#08101f}
+.legend{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;color:var(--muted);font-size:.88rem;margin-top:8px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px;margin-right:5px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.btn{background:#1b2a4d;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:10px 16px;cursor:pointer;font-weight:700;min-height:44px}
+.btn:hover{border-color:var(--accent)}.btn.primary{background:linear-gradient(90deg,#0e7a6a,#1668a8);border-color:var(--accent);color:#fff}
+.btn.warn{border-color:#6b5316;color:#ffd98a}.btn:disabled{opacity:.45;cursor:not-allowed}
+.chip{background:#0d1528;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer;min-height:40px}
+.chip[aria-pressed="true"]{color:#06231e;background:var(--accent);border-color:var(--accent);font-weight:800}
+label{color:var(--muted);font-size:.92rem}
+input[type=range]{flex:1;accent-color:var(--accent);min-height:32px}
+select{background:#0d1528;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px}
+@media(min-width:520px){.stats{grid-template-columns:repeat(4,1fr)}}
+.stat{background:#0b1326;border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}
+.stat b{display:block;font-size:1.28rem;color:var(--accent)}.stat span{color:var(--muted);font-size:.82rem}
+#gameMsg,#status{min-height:1.6em;color:#ffe1a8;font-weight:700}
+.scorebar{height:12px;background:#0b1326;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.scorebar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--danger),var(--accent2),var(--ok));transition:width .4s}
+details{background:#0b1326;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:12px}
+summary{cursor:pointer;font-weight:800;color:var(--accent)}
+footer{margin-top:26px;border-top:1px solid var(--line);padding-top:16px;color:var(--muted);font-size:.88rem;text-align:center}
+.hidden{display:none!important}.small{font-size:.88rem;color:var(--muted)}
+kbd{background:#0b1326;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:0 6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <span class="badge">WEB AUDIO · HRTF · PANNER NODE</span>
+  <h1>🎧 <span class="grad">3D 環繞音效</span></h1>
+  <p class="sub">拖曳聲源繞著你走、拉高拉低，聽聲音如何從左耳移到右耳、從前方繞到腦後。再挑戰「聽音定位」遊戲：只靠耳朵，你能指出聲音在哪裡嗎？</p>
+  <div class="headphone">🎧 <strong>強烈建議戴耳機</strong>（最好是有線耳機）體驗。喇叭會讓左右聲道互相干擾，3D 定位效果會大打折扣；音量請適中，保護聽力。</div>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="模式">
+  <button class="tab" id="tabExplore" role="tab" aria-selected="true">🧭 自由探索</button>
+  <button class="tab" id="tabGame" role="tab" aria-selected="false">🎯 聽音定位遊戲</button>
+</nav>
+
+<div class="grid">
+  <section class="card" aria-label="雷達圖">
+    <h2 id="radarTitle">俯瞰雷達：拖曳聲源</h2>
+    <p id="radarHint">圓心是你（聆聽者），上方是正前方。直接拖曳橘色聲源，或點按雷達任意位置把它移過去。</p>
+    <div class="radar-wrap"><canvas id="radar" width="640" height="640" aria-label="聲源位置雷達圖，可拖曳"></canvas></div>
+    <div class="legend">
+      <span><i class="dot" style="background:#7aa8ff"></i>你（聆聽者）</span>
+      <span><i class="dot" style="background:#ffb454"></i>聲源</span>
+      <span id="guessLegend" class="hidden"><i class="dot" style="background:#57e389"></i>你的猜測</span>
+    </div>
+    <div class="stats" aria-live="polite">
+      <div class="stat"><b id="stDir">正前方</b><span>方向</span></div>
+      <div class="stat"><b id="stAz">0°</b><span>方位角（右正左負）</span></div>
+      <div class="stat"><b id="stEl">0°</b><span>仰角</span></div>
+      <div class="stat"><b id="stDist">3.0 m</b><span>距離</span></div>
+    </div>
+  </section>
+
+  <div>
+    <section class="card" id="explorePanel">
+      <h2>🔊 聲音與位置</h2>
+      <div class="row" id="soundRow" role="group" aria-label="聲音種類">
+        <button class="chip" data-sound="bell" aria-pressed="true">🔔 鈴聲</button>
+        <button class="chip" data-sound="bird" aria-pressed="false">🐦 鳥鳴（合成）</button>
+        <button class="chip" data-sound="engine" aria-pressed="false">🚗 引擎</button>
+        <button class="chip" data-sound="droplet" aria-pressed="false">💧 水滴</button>
+      </div>
+      <div class="row">
+        <button class="btn primary" id="playBtn">▶ 開始播放</button>
+        <button class="btn" id="orbitBtn" aria-pressed="false">🌀 繞圈飛行</button>
+        <button class="btn" id="centerBtn">◎ 回到正前方</button>
+      </div>
+      <div class="row"><label for="height">高度 <span id="heightVal">0.0 m</span></label>
+        <input type="range" id="height" min="-3" max="5" step="0.5" value="0" aria-label="聲源高度"></div>
+      <div class="row"><label for="volume">音量</label>
+        <input type="range" id="volume" min="0" max="100" step="1" value="70" aria-label="音量"></div>
+      <p id="status" aria-live="polite">先按「開始播放」，再拖曳聲源聽聽看。</p>
+      <p class="small">小實驗：把聲源拖到正右方再拖到正後方；或固定在左前方，慢慢拉高高度——注意音色（高頻）也會隨方向改變，這正是 HRTF 模擬頭部與耳廓造成的頻率響應。</p>
+    </section>
+
+    <section class="card hidden" id="gamePanel" style="margin-top:14px">
+      <h2>🎯 聽音定位遊戲</h2>
+      <p>聲源會藏起來播放。閉上眼睛聽幾秒，再點雷達上你認為的位置。依<strong>角度誤差</strong>計分：越準分越高，猜到正後方卻答正前方會被「前後混淆」扣分。</p>
+      <div class="row">
+        <label for="levelSel">等級</label>
+        <select id="levelSel">
+          <option value="1">等級 1：前半圓（暖身）</option>
+          <option value="2" selected>等級 2：全方位 360°</option>
+          <option value="3">等級 3：全方位＋高度變化</option>
+        </select>
+        <label for="roundsSel">回合</label>
+        <select id="roundsSel"><option value="5" selected>5 回合</option><option value="10">10 回合</option></select>
+      </div>
+      <div class="row">
+        <button class="btn primary" id="startGameBtn">▶ 開始遊戲</button>
+        <button class="btn hidden" id="replayBtn">🔁 再聽一次</button>
+        <button class="btn hidden" id="nextBtn">下一回合 →</button>
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="gRound">–</b><span>回合</span></div>
+        <div class="stat"><b id="gScore">0</b><span>總分</span></div>
+        <div class="stat"><b id="gLast">–</b><span>上回合得分</span></div>
+        <div class="stat"><b id="gErr">–</b><span>角度誤差</span></div>
+      </div>
+      <div class="scorebar" style="margin-top:10px" aria-hidden="true"><i id="scoreFill"></i></div>
+      <p id="gameMsg" aria-live="polite">選好等級後按「開始遊戲」。</p>
+    </section>
+
+    <section class="card" style="margin-top:14px">
+      <h2>🧠 為什麼前後最容易搞混？</h2>
+      <p>大腦定位主要靠兩耳的<strong>時間差（ITD）</strong>與<strong>音量差（ILD）</strong>。但正前方與正後方到兩耳的距離幾乎相同——這叫「混淆錐（cone of confusion）」，光靠左右差分不出前後。</p>
+      <details>
+        <summary>那我們平常怎麼分辨前後與高低？</summary>
+        <p>靠<strong>耳廓（pinna）</strong>：聲音從不同方向進入耳道時，耳廓的凹凸會對不同頻率產生不同的增益與缺口，大腦學會解讀這種「音色指紋」。HRTF（頭部相關傳輸函數）就是把這種頻率響應量測下來重現，本頁的 <code>PannerNode</code> 以 <code>panningModel: "HRTF"</code> 即時套用。</p>
+        <p>另一個關鍵是<strong>轉頭</strong>：現實中你稍微轉頭，前後聲源的左右差變化方向相反，立刻就能分辨。本頁聲源與聆聽者方向固定，所以前後混淆會比現實更明顯——這正是遊戲最有趣（也最挫折）的地方。</p>
+        <p>小提示：鳥鳴、水滴這類高頻、短促的聲音通常比低頻引擎聲更容易定位；距離感則主要來自音量與殘響比例，本頁以距離衰減（inverse distance model）模擬。</p>
+      </details>
+    </section>
+  </div>
+</div>
+
+<footer>
+  <p>免責聲明：本頁為教育與娛樂用途的 WebAudio 示範，所有聲音皆由瀏覽器即時合成、不上傳任何資料；HRTF 採瀏覽器內建的通用模型，定位感受因人與耳機而異，不代表專業聲學量測。<strong>建議戴耳機並保持適中音量</strong>，長時間大音量可能傷害聽力。</p>
+  <p>Spatial Audio · PannerNode HRTF · 純前端單一檔案</p>
+</footer>
+</div>
+
+<script>
+(function(){
+'use strict';
+var MAX_R=10, MIN_Y=-3, MAX_Y=5;
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function rad2deg(r){return r*180/Math.PI;}
+function deg2rad(d){return d*Math.PI/180;}
+
+/* ---------- pure position math (testable) ---------- */
+// Listener at origin facing -Z; +X right, +Y up (WebAudio convention).
+function clampPosition(p){
+  var x=+p.x||0, y=clamp(+p.y||0,MIN_Y,MAX_Y), z=+p.z||0;
+  var r=Math.hypot(x,z);
+  if(r>MAX_R){x=x/r*MAX_R;z=z/r*MAX_R;}
+  return {x:x,y:y,z:z};
+}
+function positionInfo(p){
+  var horiz=Math.hypot(p.x,p.z);
+  var distance=Math.hypot(horiz,p.y);
+  var azimuth=horiz<1e-9?0:rad2deg(Math.atan2(p.x,-p.z)); // 0 front, +90 right, ±180 back
+  var elevation=rad2deg(Math.atan2(p.y,horiz));
+  return {distance:distance,azimuth:azimuth,elevation:elevation,direction:directionLabel(azimuth,horiz)};
+}
+function directionLabel(azimuth,horiz){
+  if(horiz!==undefined&&horiz<0.05)return '就在身邊';
+  var a=((azimuth%360)+360)%360; // 0 front, 90 right, 180 back, 270 left
+  var names=['正前方','右前方','正右方','右後方','正後方','左後方','正左方','左前方'];
+  return names[Math.round(a/45)%8];
+}
+// Radar: screen up = front (-Z), screen right = +X.
+function worldToRadar(p,cx,cy,scale){return {px:cx+p.x*scale,py:cy+p.z*scale};}
+function radarToWorld(px,py,cx,cy,scale,y){
+  return clampPosition({x:(px-cx)/scale,y:y||0,z:(py-cy)/scale});
+}
+function angularErrorDeg(az1,az2){
+  var d=Math.abs(((az1-az2)%360+540)%360-180);
+  return d; // 0..180
+}
+function angularError3D(a,b){
+  var la=Math.hypot(a.x,a.y,a.z),lb=Math.hypot(b.x,b.y,b.z);
+  if(la<1e-9||lb<1e-9)return 0;
+  var cos=clamp((a.x*b.x+a.y*b.y+a.z*b.z)/(la*lb),-1,1);
+  return rad2deg(Math.acos(cos));
+}
+function scoreForError(errDeg){
+  errDeg=clamp(errDeg,0,180);
+  return Math.round(50*(1+Math.cos(deg2rad(errDeg)))); // 0°→100, 90°→50, 180°→0
+}
+function isFrontBackConfusion(targetAz,guessAz){
+  var t=Math.abs(angularErrorDeg(targetAz,0)), g=Math.abs(angularErrorDeg(guessAz,0));
+  if((t<90)===(g<90))return false; // same hemisphere: not a front/back flip
+  // Mirror across the interaural (left-right) axis keeps ITD/ILD nearly identical.
+  var mirror=targetAz>=0?180-targetAz:-180-targetAz;
+  return angularErrorDeg(guessAz,mirror)<35;
+}
+function placeRandomSource(rng,level){
+  rng=rng||Math.random; level=level||2;
+  var az,dist,y=0;
+  if(level===1){az=(rng()*160-80);}            // front hemisphere only
+  else{az=(rng()*360-180);}                    // anywhere
+  dist=2.5+rng()*6.5;                           // 2.5..9 m
+  if(level>=3){y=Math.round((rng()*6-2)*2)/2;}  // -2..4 in 0.5 steps
+  var a=deg2rad(az);
+  return clampPosition({x:Math.sin(a)*dist,y:y,z:-Math.cos(a)*dist});
+}
+
+/* ---------- state ---------- */
+var state={
+  mode:'explore', sound:'bell', playing:false, orbiting:false,
+  source:{x:0,y:0,z:-3}, volume:0.7,
+  game:{phase:'idle',round:0,totalRounds:5,level:2,score:0,target:null,guess:null,history:[]}
+};
+
+/* ---------- audio engine ---------- */
+var AC=null,master=null,panner=null,engineNodes=null,loopTimer=null;
+function ensureAudio(){
+  if(AC)return AC;
+  var Ctor=window.AudioContext||window.webkitAudioContext;
+  if(!Ctor)return null;
+  AC=new Ctor();
+  master=AC.createGain();master.gain.value=state.volume;
+  if(AC.createDynamicsCompressor){var comp=AC.createDynamicsCompressor();master.connect(comp);comp.connect(AC.destination);}
+  else master.connect(AC.destination);
+  panner=AC.createPanner();
+  panner.panningModel='HRTF';panner.distanceModel='inverse';
+  panner.refDistance=1;panner.maxDistance=30;panner.rolloffFactor=1;
+  panner.connect(master);
+  if(AC.listener){
+    var L=AC.listener;
+    if(L.positionX){L.positionX.value=0;L.positionY.value=0;L.positionZ.value=0;
+      if(L.forwardX){L.forwardX.value=0;L.forwardY.value=0;L.forwardZ.value=-1;L.upX.value=0;L.upY.value=1;L.upZ.value=0;}}
+    else if(L.setPosition)L.setPosition(0,0,0);
+  }
+  applyPanner();
+  return AC;
+}
+function applyPanner(){
+  if(!panner)return;
+  var p=state.mode==='game'&&state.game.target&&state.game.phase==='playing'?state.game.target:state.source;
+  if(panner.positionX){panner.positionX.value=p.x;panner.positionY.value=p.y;panner.positionZ.value=p.z;}
+  else if(panner.setPosition)panner.setPosition(p.x,p.y,p.z);
+}
+function tone(freq,dur,type,vol,slideTo,delay){
+  if(!AC)return;var t=AC.currentTime+(delay||0);
+  var o=AC.createOscillator(),g=AC.createGain();
+  o.type=type||'sine';o.frequency.setValueAtTime(freq,t);
+  if(slideTo&&o.frequency.exponentialRampToValueAtTime)o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo),t+dur);
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.exponentialRampToValueAtTime(vol||0.5,t+0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g);g.connect(panner);o.start(t);o.stop(t+dur+0.05);
+}
+function playOnce(kind){
+  if(!AC)return;
+  if(kind==='bell'){tone(1318,1.1,'sine',0.5);tone(1975,0.8,'sine',0.22);tone(2637,0.5,'sine',0.1);}
+  else if(kind==='bird'){var b=2400+Math.random()*900;
+    tone(b,0.12,'sine',0.4,b*1.35);tone(b*1.2,0.1,'sine',0.35,b*0.9,0.16);tone(b,0.16,'sine',0.4,b*1.5,0.3);}
+  else if(kind==='droplet'){tone(900,0.22,'sine',0.55,320);tone(1500,0.1,'sine',0.12,700,0.02);}
+}
+function startEngine(){
+  if(!AC||engineNodes)return;
+  var o1=AC.createOscillator(),o2=AC.createOscillator(),g=AC.createGain(),f=AC.createBiquadFilter();
+  o1.type='sawtooth';o1.frequency.value=82;o2.type='square';o2.frequency.value=41;
+  f.type='lowpass';f.frequency.value=420;g.gain.value=0.32;
+  var lfo=AC.createOscillator(),lg=AC.createGain();lfo.frequency.value=11;lg.gain.value=18;
+  lfo.connect(lg);lg.connect(o1.frequency);
+  o1.connect(f);o2.connect(f);f.connect(g);g.connect(panner);
+  o1.start();o2.start();lfo.start();
+  engineNodes={o1:o1,o2:o2,lfo:lfo,g:g};
+}
+function stopEngine(){
+  if(!engineNodes)return;
+  try{engineNodes.o1.stop();engineNodes.o2.stop();engineNodes.lfo.stop();}catch(e){}
+  engineNodes=null;
+}
+function startSound(){
+  if(!ensureAudio()){setStatus('此瀏覽器不支援 WebAudio。');return false;}
+  if(AC.resume)AC.resume();
+  stopSound(true);
+  state.playing=true;applyPanner();
+  if(state.sound==='engine')startEngine();
+  else{playOnce(state.sound);
+    var gap=state.sound==='bird'?1500:state.sound==='droplet'?1100:1600;
+    loopTimer=setInterval(function(){playOnce(state.sound);},gap);}
+  updatePlayBtn();return true;
+}
+function stopSound(keepFlag){
+  if(loopTimer){clearInterval(loopTimer);loopTimer=null;}
+  stopEngine();
+  if(!keepFlag){state.playing=false;updatePlayBtn();}
+}
+
+/* ---------- DOM ---------- */
+function $(id){return document.getElementById(id);}
+var canvas=$('radar'),ctx=canvas&&canvas.getContext?canvas.getContext('2d'):null;
+function setStatus(t){$('status').textContent=t;}
+function updatePlayBtn(){$('playBtn').textContent=state.playing?'⏸ 停止播放':'▶ 開始播放';}
+function currentDisplayPos(){
+  if(state.mode==='game'&&(state.game.phase==='revealed'||state.game.phase==='finished')&&state.game.target)return state.game.target;
+  return state.source;
+}
+function refreshStats(){
+  var p=currentDisplayPos(),info=positionInfo(p);
+  var hide=state.mode==='game'&&state.game.phase==='playing';
+  $('stDir').textContent=hide?'？？？':info.direction;
+  $('stAz').textContent=hide?'?':Math.round(info.azimuth)+'°';
+  $('stEl').textContent=hide?'?':Math.round(info.elevation)+'°';
+  $('stDist').textContent=hide?'?':info.distance.toFixed(1)+' m';
+  $('heightVal').textContent=(+state.source.y).toFixed(1)+' m';
+}
+function drawRadar(){
+  refreshStats();
+  if(!ctx)return;
+  var W=canvas.width,H=canvas.height,cx=W/2,cy=H/2,scale=(W/2-26)/MAX_R;
+  ctx.clearRect(0,0,W,H);
+  var grad=ctx.createRadialGradient(cx,cy,10,cx,cy,W/2);
+  grad.addColorStop(0,'#12244a');grad.addColorStop(1,'#070f22');
+  ctx.fillStyle=grad;ctx.beginPath();ctx.arc(cx,cy,W/2-4,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='rgba(122,168,255,.35)';ctx.lineWidth=1.5;
+  [2.5,5,7.5,10].forEach(function(r){ctx.beginPath();ctx.arc(cx,cy,r*scale,0,Math.PI*2);ctx.stroke();});
+  for(var a=0;a<360;a+=30){var rad=deg2rad(a);
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.sin(rad)*MAX_R*scale,cy-Math.cos(rad)*MAX_R*scale);
+    ctx.strokeStyle=a%90===0?'rgba(56,225,198,.4)':'rgba(122,168,255,.14)';ctx.stroke();}
+  ctx.fillStyle='#9fb0d0';ctx.font='bold 26px system-ui';ctx.textAlign='center';
+  ctx.fillText('前',cx,34);ctx.fillText('後',cx,H-14);ctx.fillText('左',26,cy+8);ctx.fillText('右',W-26,cy+8);
+  // guess + error arc
+  var g=state.game;
+  if(state.mode==='game'&&g.guess&&(g.phase==='revealed'||g.phase==='finished')){
+    var gp=worldToRadar(g.guess,cx,cy,scale),tp=worldToRadar(g.target,cx,cy,scale);
+    ctx.strokeStyle='rgba(87,227,137,.8)';ctx.setLineDash([8,7]);ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(gp.px,gp.py);ctx.stroke();
+    ctx.strokeStyle='rgba(255,180,84,.9)';
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(tp.px,tp.py);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='#57e389';ctx.beginPath();ctx.arc(gp.px,gp.py,15,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#06231e';ctx.font='bold 20px system-ui';ctx.fillText('猜',gp.px,gp.py+7);
+  }
+  // source (hidden while guessing)
+  var hide=state.mode==='game'&&g.phase==='playing';
+  if(!hide){
+    var p=currentDisplayPos(),sp=worldToRadar(p,cx,cy,scale);
+    var lift=clamp(p.y,-3,5);
+    ctx.fillStyle='rgba(0,0,0,.4)';ctx.beginPath();ctx.ellipse(sp.px,sp.py+8,20,7,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#ffb454';ctx.strokeStyle='#fff2df';ctx.lineWidth=3;
+    ctx.beginPath();ctx.arc(sp.px,sp.py-lift*4,21,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#3a2403';ctx.font='bold 22px system-ui';ctx.fillText('♪',sp.px,sp.py-lift*4+8);
+    if(p.y!==0){ctx.fillStyle='#ffd98a';ctx.font='bold 19px system-ui';
+      ctx.fillText((p.y>0?'▲':'▼')+Math.abs(p.y).toFixed(1)+'m',sp.px,sp.py-lift*4-32);}
+  }else{
+    ctx.fillStyle='#ffd98a';ctx.font='bold 30px system-ui';ctx.fillText('？ 聲源藏起來了',cx,64);
+  }
+  // listener
+  ctx.fillStyle='#7aa8ff';ctx.strokeStyle='#eaf1ff';ctx.lineWidth=3;
+  ctx.beginPath();ctx.arc(cx,cy,20,0,Math.PI*2);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#0a1a38';ctx.beginPath(); // nose pointing front (up)
+  ctx.moveTo(cx,cy-30);ctx.lineTo(cx-10,cy-12);ctx.lineTo(cx+10,cy-12);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#eaf1ff';ctx.font='bold 18px system-ui';ctx.fillText('你',cx,cy+7);
+}
+function setSource(p){
+  state.source=clampPosition(p);
+  $('height').value=state.source.y;
+  applyPanner();drawRadar();
+  return state.source;
+}
+function setMode(mode){
+  state.mode=mode;
+  $('tabExplore').setAttribute('aria-selected',mode==='explore'?'true':'false');
+  $('tabGame').setAttribute('aria-selected',mode==='game'?'true':'false');
+  $('explorePanel').classList.toggle('hidden',mode!=='explore');
+  $('gamePanel').classList.toggle('hidden',mode!=='game');
+  $('guessLegend').classList.toggle('hidden',mode!=='game');
+  $('radarTitle').textContent=mode==='game'?'俯瞰雷達：點出你聽到的位置':'俯瞰雷達：拖曳聲源';
+  $('radarHint').textContent=mode==='game'
+    ?'圓心是你，上方是正前方。遊戲中聲源不會顯示，聽好後點雷達作答。'
+    :'圓心是你（聆聽者），上方是正前方。直接拖曳橘色聲源，或點按雷達任意位置把它移過去。';
+  drawRadar();
+}
+
+/* ---------- game state machine ---------- */
+function startGame(opts){
+  opts=opts||{};
+  var g=state.game;
+  g.level=opts.level||+$('levelSel').value||2;
+  g.totalRounds=opts.totalRounds||+$('roundsSel').value||5;
+  g.round=0;g.score=0;g.history=[];g.guess=null;
+  setMode('game');
+  return nextRound(opts.rng);
+}
+function nextRound(rng){
+  var g=state.game;
+  if(g.round>=g.totalRounds){g.phase='finished';finishGame();return g;}
+  g.round+=1;g.guess=null;
+  g.target=placeRandomSource(rng,g.level);
+  g.phase='playing';
+  $('nextBtn').classList.add('hidden');$('replayBtn').classList.remove('hidden');
+  $('gRound').textContent=g.round+' / '+g.totalRounds;
+  $('gScore').textContent=g.score;
+  $('gameMsg').textContent='第 '+g.round+' 回合：仔細聽，聲音從哪裡來？點雷達作答。';
+  applyPanner();
+  if(state.playing||ensureAudio())startSound();
+  drawRadar();
+  return g;
+}
+function guessAt(x,z){
+  var g=state.game;
+  if(g.phase!=='playing'||!g.target)return null;
+  g.guess=clampPosition({x:x,y:g.level>=3?g.target.y:0,z:z});
+  var tInfo=positionInfo(g.target),gInfo=positionInfo(g.guess);
+  var err=angularErrorDeg(tInfo.azimuth,gInfo.azimuth);
+  var score=scoreForError(err);
+  var distErr=Math.abs(tInfo.distance-Math.hypot(g.guess.x,g.guess.z));
+  var confused=isFrontBackConfusion(tInfo.azimuth,gInfo.azimuth)&&err>60;
+  g.score+=score;g.phase='revealed';
+  var rec={round:g.round,target:Object.assign({},g.target),guess:Object.assign({},g.guess),
+    errorDeg:err,score:score,distanceError:distErr,frontBackConfusion:confused};
+  g.history.push(rec);
+  $('gScore').textContent=g.score;$('gLast').textContent=score;
+  $('gErr').textContent=Math.round(err)+'°';
+  $('scoreFill').style.width=(g.score/(g.round*100)*100)+'%';
+  $('gameMsg').textContent='答案在'+tInfo.direction+'（方位角 '+Math.round(tInfo.azimuth)+'°，'+tInfo.distance.toFixed(1)+' m），'
+    +'你猜'+gInfo.direction+'，角度誤差 '+Math.round(err)+'°，得 '+score+' 分。'
+    +(confused?'⚠️ 這就是典型的前後混淆：左右差幾乎一樣，大腦分不出前後！':'')
+    +(err<=15?'🎯 神準！':err<=40?'👏 很接近！':'');
+  $('nextBtn').classList.remove('hidden');
+  $('nextBtn').textContent=g.round>=g.totalRounds?'看總成績 🏁':'下一回合 →';
+  drawRadar();
+  return rec;
+}
+function finishGame(){
+  var g=state.game;g.phase='finished';
+  var avg=g.totalRounds?Math.round(g.score/g.totalRounds):0;
+  var conf=g.history.filter(function(h){return h.frontBackConfusion;}).length;
+  $('gameMsg').textContent='🏁 遊戲結束！總分 '+g.score+' / '+(g.totalRounds*100)+'（平均每回合 '+avg+' 分）'
+    +(conf?'，其中 '+conf+' 次前後混淆。':'，完全沒有前後混淆，耳朵很厲害！')
+    +' 再玩一次或挑戰更高等級吧。';
+  $('nextBtn').classList.add('hidden');$('replayBtn').classList.add('hidden');
+  stopSound();drawRadar();
+  return g;
+}
+
+/* ---------- events ---------- */
+$('tabExplore').addEventListener('click',function(){setMode('explore');});
+$('tabGame').addEventListener('click',function(){setMode('game');});
+$('soundRow').addEventListener('click',function(e){
+  var b=e.target.closest('[data-sound]');if(!b)return;
+  state.sound=b.getAttribute('data-sound');
+  Array.prototype.forEach.call(document.querySelectorAll('[data-sound]'),function(el){
+    el.setAttribute('aria-pressed',el===b?'true':'false');});
+  if(state.playing)startSound();
+});
+$('playBtn').addEventListener('click',function(){
+  if(state.playing){stopSound();setStatus('已停止。');}
+  else if(startSound())setStatus('播放中：拖曳聲源，聽它繞著你移動。');
+});
+var orbitTimer=null,orbitAngle=0;
+$('orbitBtn').addEventListener('click',function(){
+  state.orbiting=!state.orbiting;
+  this.setAttribute('aria-pressed',state.orbiting?'true':'false');
+  this.textContent=state.orbiting?'⏸ 停止繞圈':'🌀 繞圈飛行';
+  if(state.orbiting){
+    if(!state.playing)startSound();
+    orbitAngle=Math.atan2(state.source.x,-state.source.z);
+    var r=Math.max(2,Math.hypot(state.source.x,state.source.z));
+    orbitTimer=setInterval(function(){orbitAngle+=0.045;
+      setSource({x:Math.sin(orbitAngle)*r,y:state.source.y,z:-Math.cos(orbitAngle)*r});},50);
+  }else if(orbitTimer){clearInterval(orbitTimer);orbitTimer=null;}
+});
+$('centerBtn').addEventListener('click',function(){setSource({x:0,y:0,z:-3});setStatus('聲源回到正前方 3 公尺。');});
+$('height').addEventListener('input',function(){
+  setSource({x:state.source.x,y:+this.value,z:state.source.z});});
+$('volume').addEventListener('input',function(){
+  state.volume=+this.value/100;if(master)master.gain.value=state.volume;});
+$('startGameBtn').addEventListener('click',function(){startGame();});
+$('nextBtn').addEventListener('click',function(){nextRound();});
+$('replayBtn').addEventListener('click',function(){startSound();});
+
+var dragging=false;
+function pointerWorld(e){
+  var rect=canvas.getBoundingClientRect();
+  var px=(e.clientX-rect.left)/rect.width*canvas.width;
+  var py=(e.clientY-rect.top)/rect.height*canvas.height;
+  return radarToWorld(px,py,canvas.width/2,canvas.height/2,(canvas.width/2-26)/MAX_R,state.source.y);
+}
+canvas.addEventListener('pointerdown',function(e){
+  e.preventDefault();
+  var w=pointerWorld(e);
+  if(state.mode==='game'){
+    if(state.game.phase==='playing')guessAt(w.x,w.z);
+    return;
+  }
+  dragging=true;
+  if(canvas.setPointerCapture)try{canvas.setPointerCapture(e.pointerId);}catch(err){}
+  setSource(w);
+});
+canvas.addEventListener('pointermove',function(e){
+  if(dragging&&state.mode==='explore')setSource(pointerWorld(e));
+});
+['pointerup','pointercancel'].forEach(function(ev){
+  canvas.addEventListener(ev,function(){dragging=false;});});
+
+drawRadar();
+
+window.__app={
+  state:state,MAX_R:MAX_R,
+  clampPosition:clampPosition,positionInfo:positionInfo,directionLabel:directionLabel,
+  worldToRadar:worldToRadar,radarToWorld:radarToWorld,
+  angularErrorDeg:angularErrorDeg,angularError3D:angularError3D,
+  scoreForError:scoreForError,isFrontBackConfusion:isFrontBackConfusion,
+  placeRandomSource:placeRandomSource,
+  setSource:setSource,setMode:setMode,startSound:startSound,stopSound:stopSound,
+  startGame:startGame,nextRound:nextRound,guessAt:guessAt,finishGame:finishGame,
+  drawRadar:drawRadar
+};
+})();
+</script>
+</body>
+</html>
